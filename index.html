@@ -613,6 +613,12 @@
     textInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') sendModal.click();
     });
+// Cegah menu klik-kanan / getar bawaan HP saat layar ditahan
+window.addEventListener('contextmenu', (e) => {
+  if (!textModal.classList.contains('open')) {
+    e.preventDefault();
+  }
+});
   </script>
 </body>
 </html>
