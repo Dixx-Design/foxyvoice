@@ -334,7 +334,7 @@
         dbgEl.style.cssText = 'position:fixed;left:0;right:0;bottom:0;max-height:38vh;overflow:auto;background:rgba(0,0,0,.85);color:#7CFC00;font:11px/1.4 monospace;padding:6px;z-index:99999;pointer-events:none;white-space:pre-wrap';
         document.body.appendChild(dbgEl);
       }
-      dbgEl.textContent += msg + '\n';
+      dbgEl.textContent += (performance.now()/1000).toFixed(1) + 's ' + msg + '\n';
       dbgEl.scrollTop = dbgEl.scrollHeight;
     }
 
@@ -470,6 +470,10 @@
       recognition.onstart = () => dbg('rec: start');
       recognition.onaudiostart = () => dbg('rec: audiostart (mic terbuka)');
       recognition.onspeechstart = () => dbg('rec: speechstart (suara terdeteksi)');
+      recognition.onsoundstart = () => dbg('rec: soundstart');
+      recognition.onspeechend = () => dbg('rec: speechend');
+      recognition.onaudioend = () => dbg('rec: audioend');
+      recognition.onnomatch = () => dbg('rec: nomatch');
 
       recognition.onresult = (event) => {
         dbg('rec: result ' + event.results[event.results.length - 1][0].transcript);
@@ -602,8 +606,12 @@
         // Cadangan: kalau onend tidak datang dalam 1,5 detik, kirim saja
         sendFallback = setTimeout(() => {
           if (pendingSend) { pendingSend = false; sendSpoken(); }
-        }, 1500);
-        try { recognition.stop(); } catch (e) { pendingSend = false; clearTimeout(sendFallback); sendSpoken(); }
+        }, 3500);
+        // Biarkan rekaman berjalan sebentar setelah jari lepas agar ujung kalimat tidak terpotong
+        setTimeout(() => {
+          if (isHolding) return;
+          try { recognition.stop(); } catch (e) { pendingSend = false; clearTimeout(sendFallback); sendSpoken(); }
+        }, 600);
       } else {
         setState('idle', 'Browser ini belum mendukung suara. Pakai tombol keyboard ya');
       }
