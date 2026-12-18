@@ -342,6 +342,7 @@
     let isMuted = false;
     let chatHistory = [];
     let isHolding = false;
+    let holdStart = 0;
     let finalTranscript = '';
 
     // 1. Setup Canvas Spektrum
@@ -463,9 +464,11 @@
 
     if (SpeechRecognition) {
       recognition = new SpeechRecognition();
-      recognition.lang = 'id-ID';
+      const qp = new URLSearchParams(location.search);
+      recognition.lang = qp.get('lang') || 'id-ID';
       recognition.interimResults = true;
-      recognition.continuous = true;
+      recognition.continuous = qp.get('cont') !== '0';
+      dbg('lang=' + recognition.lang + ' continuous=' + recognition.continuous);
 
       recognition.onstart = () => dbg('rec: start');
       recognition.onaudiostart = () => dbg('rec: audiostart (mic terbuka)');
@@ -576,6 +579,7 @@
         return;
       }
       isHolding = true;
+      holdStart = performance.now();
       window.speechSynthesis?.cancel();
       finalTranscript = '';
       subtitleEl.textContent = '';
@@ -600,6 +604,12 @@
       if (!isHolding) return;
       isHolding = false;
       stopMicVisual();
+
+      if (recognition && performance.now() - holdStart < 500) {
+        try { recognition.abort(); } catch (e) {}
+        setState('idle', 'Tahan layarnya lebih lama ya, lalu bicara');
+        return;
+      }
 
       if (recognition) {
         pendingSend = true;
