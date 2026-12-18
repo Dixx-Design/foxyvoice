@@ -350,19 +350,10 @@
     let micLevel = 0;
     let audioCtx = null, analyser = null, micStream = null, freqData = null;
 
-    async function startMicVisual() {
-      try {
-        if (!navigator.mediaDevices?.getUserMedia) return;
-        micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-        const src = audioCtx.createMediaStreamSource(micStream);
-        analyser = audioCtx.createAnalyser();
-        analyser.fftSize = 64;
-        src.connect(analyser);
-        freqData = new Uint8Array(analyser.frequencyBinCount);
-      } catch (e) {
-        // Fallback animasi simulasi jika izin ditolak
-      }
+    function startMicVisual() {
+      // Sengaja tidak memakai getUserMedia: di banyak HP (Android Chrome) mikrofon
+      // yang dibuka dua kali membuat SpeechRecognition tidak menerima suara.
+      // Animasi simulasi di drawSpectrum() dipakai sebagai gantinya.
     }
 
     function stopMicVisual() {
@@ -452,6 +443,8 @@
     // 2. Pengenalan Suara (Speech Recognition)
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     let recognition = null;
+    let pendingSend = false;
+    let sendFallback = null;
 
     if (SpeechRecognition) {
       recognition = new SpeechRecognition();
@@ -473,8 +466,21 @@
       };
 
       recognition.onerror = (event) => {
-        if (event.error !== 'no-speech' && event.error !== 'aborted') {
+        console.warn('SpeechRecognition error:', event.error);
+        if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+          setState('idle', 'Izin mikrofon ditolak. Izinkan mikrofon di pengaturan browser ya');
+        } else if (event.error === 'network') {
+          setState('idle', 'Pengenalan suara butuh internet, coba lagi ya');
+        } else if (event.error !== 'no-speech' && event.error !== 'aborted') {
           setState('idle', 'Coba tahan lagi untuk bicara ya');
+        }
+      };
+
+      recognition.onend = () => {
+        if (pendingSend) {
+          pendingSend = false;
+          clearTimeout(sendFallback);
+          sendSpoken();
         }
       };
     }
@@ -550,23 +556,30 @@
       }
     }
 
+    function sendSpoken() {
+      const spoken = (finalTranscript || subtitleEl.textContent).trim();
+      if (spoken.length > 0) {
+        askFoxy(spoken);
+      } else {
+        setState('idle', 'Tahan layar atau tekan Spasi untuk bicara');
+      }
+    }
+
     function stopListening() {
       if (!isHolding) return;
       isHolding = false;
       stopMicVisual();
 
       if (recognition) {
-        try { recognition.stop(); } catch (e) {}
+        pendingSend = true;
+        // Cadangan: kalau onend tidak datang dalam 1,5 detik, kirim saja
+        sendFallback = setTimeout(() => {
+          if (pendingSend) { pendingSend = false; sendSpoken(); }
+        }, 1500);
+        try { recognition.stop(); } catch (e) { pendingSend = false; clearTimeout(sendFallback); sendSpoken(); }
+      } else {
+        setState('idle', 'Browser ini belum mendukung suara. Pakai tombol keyboard ya');
       }
-
-      setTimeout(() => {
-        const spoken = (finalTranscript || subtitleEl.textContent).trim();
-        if (spoken.length > 0) {
-          askFoxy(spoken);
-        } else {
-          setState('idle', 'Tahan layar atau tekan Spasi untuk bicara');
-        }
-      }, 280);
     }
 
     stage.addEventListener('pointerdown', (e) => {
