@@ -325,6 +325,19 @@
     const cancelModal = document.getElementById('cancel-modal');
     const sendModal = document.getElementById('send-modal');
 
+    const DEBUG = new URLSearchParams(location.search).has('debug');
+    let dbgEl = null;
+    function dbg(msg) {
+      if (!DEBUG) return;
+      if (!dbgEl) {
+        dbgEl = document.createElement('div');
+        dbgEl.style.cssText = 'position:fixed;left:0;right:0;bottom:0;max-height:38vh;overflow:auto;background:rgba(0,0,0,.85);color:#7CFC00;font:11px/1.4 monospace;padding:6px;z-index:99999;pointer-events:none;white-space:pre-wrap';
+        document.body.appendChild(dbgEl);
+      }
+      dbgEl.textContent += msg + '\n';
+      dbgEl.scrollTop = dbgEl.scrollHeight;
+    }
+
     let state = 'idle'; // idle | listening | thinking | speaking
     let isMuted = false;
     let chatHistory = [];
@@ -443,6 +456,8 @@
     // 2. Pengenalan Suara (Speech Recognition)
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     let recognition = null;
+    dbg('UA: ' + navigator.userAgent);
+    dbg('SpeechRecognition didukung: ' + !!SpeechRecognition);
     let pendingSend = false;
     let sendFallback = null;
 
@@ -452,7 +467,12 @@
       recognition.interimResults = true;
       recognition.continuous = true;
 
+      recognition.onstart = () => dbg('rec: start');
+      recognition.onaudiostart = () => dbg('rec: audiostart (mic terbuka)');
+      recognition.onspeechstart = () => dbg('rec: speechstart (suara terdeteksi)');
+
       recognition.onresult = (event) => {
+        dbg('rec: result ' + event.results[event.results.length - 1][0].transcript);
         let interim = '';
         for (let i = event.resultIndex; i < event.results.length; i++) {
           const text = event.results[i][0].transcript;
@@ -467,6 +487,7 @@
 
       recognition.onerror = (event) => {
         console.warn('SpeechRecognition error:', event.error);
+        dbg('rec: ERROR ' + event.error);
         if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
           setState('idle', 'Izin mikrofon ditolak. Izinkan mikrofon di pengaturan browser ya');
         } else if (event.error === 'network') {
@@ -477,6 +498,7 @@
       };
 
       recognition.onend = () => {
+        dbg('rec: end');
         if (pendingSend) {
           pendingSend = false;
           clearTimeout(sendFallback);
@@ -544,6 +566,11 @@
     // 5. Kontrol Push-to-Talk (Tahan di mana saja)
     function startListening() {
       if (isHolding || textModal.classList.contains('open')) return;
+      dbg('startListening');
+      if (!recognition) {
+        setState('idle', 'Browser ini belum mendukung suara. Buka di Chrome, atau pakai tombol keyboard');
+        return;
+      }
       isHolding = true;
       window.speechSynthesis?.cancel();
       finalTranscript = '';
@@ -552,7 +579,7 @@
       startMicVisual();
 
       if (recognition) {
-        try { recognition.start(); } catch (e) {}
+        try { recognition.start(); } catch (e) { dbg('start() gagal: ' + e.message); }
       }
     }
 
@@ -586,8 +613,8 @@
       if (e.target.closest('#controls') || e.target.closest('#text-modal')) return;
       startListening();
     });
-    window.addEventListener('pointerup', stopListening);
-    window.addEventListener('pointercancel', stopListening);
+    window.addEventListener('pointerup', () => { dbg('pointerup'); stopListening(); });
+    window.addEventListener('pointercancel', () => { dbg('pointercancel (sentuhan dibatalkan browser)'); stopListening(); });
 
     window.addEventListener('keydown', (e) => {
       if (e.code === 'Space' && !e.repeat && !textModal.classList.contains('open')) {
