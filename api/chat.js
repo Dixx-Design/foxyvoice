@@ -29,7 +29,7 @@ Aturan menjawab:
     ];
 
     // Daftar model yang dicoba berurutan jika salah satu 404
-    const models = ['gemini-2.0-flash', 'gemini-1.5-flash', 'gemini-2.5-flash'];
+    const models = ['gemini-3.5-flash-lite'];
     let lastError = 'Tidak ada model yang merespons';
 
     for (const model of models) {
