@@ -508,7 +508,7 @@
       } catch (err) {
         console.error(err);
         setState('idle', 'Koneksi terganggu, coba lagi ya');
-        subtitleEl.textContent = 'Ups, Foxy belum bisa menjawab. Pastikan server /api/chat sudah aktif di Vercel.';
+        subtitleEl.textContent = 'Error: ' + err.message;
       }
     }
 
