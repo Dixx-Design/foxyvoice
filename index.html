@@ -1,0 +1,618 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>FoxyVoice — Teman Belajar Bahasa Inggris</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at center, #14222c 0%, #0b1117 65%, #070a0e 100%);
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      color: #e6f0f5;
+      touch-action: none;
+    }
+
+    /* Area Interaksi Layar Penuh */
+    #stage {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+
+    /* Canvas Spektrum Suara */
+    #spectrum {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    /* Karakter Kepala Rubah */
+    #fox-wrapper {
+      position: relative;
+      z-index: 2;
+      width: min(56vw, 240px);
+      height: min(56vw, 240px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+      pointer-events: none;
+    }
+
+    #stage.listening #fox-wrapper {
+      transform: scale(1.08);
+    }
+
+    #stage.speaking #fox-wrapper {
+      transform: scale(1.04);
+    }
+
+    /* Animasi lembut telinga & mulut */
+    #fox-svg .ear-left {
+      transform-origin: 70px 72px;
+      transition: transform 0.2s ease;
+    }
+    #fox-svg .ear-right {
+      transform-origin: 150px 72px;
+      transition: transform 0.2s ease;
+    }
+    #stage.listening #fox-svg .ear-left {
+      animation: wiggleLeft 0.55s ease-in-out infinite alternate;
+    }
+    #stage.listening #fox-svg .ear-right {
+      animation: wiggleRight 0.55s ease-in-out infinite alternate;
+    }
+
+    @keyframes wiggleLeft {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(-6deg); }
+    }
+    @keyframes wiggleRight {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(6deg); }
+    }
+
+    #fox-mouth {
+      transform-origin: 110px 144px;
+      transition: transform 0.08s ease;
+    }
+
+    #stage.speaking #fox-mouth {
+      animation: talk 0.22s ease-in-out infinite alternate;
+    }
+
+    @keyframes talk {
+      from { transform: scaleY(0.6); }
+      to { transform: scaleY(1.7); }
+    }
+
+    /* Petunjuk & Subtitle Ringkas */
+    #status-area {
+      position: absolute;
+      bottom: 9vh;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 90%;
+      max-width: 520px;
+      text-align: center;
+      z-index: 3;
+      pointer-events: none;
+    }
+
+    #status-text {
+      font-size: 0.95rem;
+      letter-spacing: 0.3px;
+      color: rgba(230, 240, 245, 0.7);
+      margin-bottom: 10px;
+      transition: color 0.3s ease;
+    }
+
+    #stage.listening #status-text { color: #5eead4; }
+    #stage.thinking #status-text { color: #c4b5fd; }
+    #stage.speaking #status-text { color: #fcd34d; }
+
+    #subtitle {
+      font-size: clamp(1rem, 3.8vw, 1.2rem);
+      line-height: 1.5;
+      color: #f8fafc;
+      min-height: 2.8em;
+      text-shadow: 0 2px 12px rgba(0,0,0,0.6);
+      opacity: 0.95;
+      transition: opacity 0.25s ease;
+    }
+
+    /* Tombol utilitas kecil pojok kanan atas */
+    #controls {
+      position: fixed;
+      top: 18px;
+      right: 18px;
+      display: flex;
+      gap: 10px;
+      z-index: 10;
+    }
+
+    .icon-btn {
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      border: 1px solid rgba(255,255,255,0.12);
+      background: rgba(15, 23, 32, 0.65);
+      color: #e2e8f0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      transition: background 0.2s, transform 0.15s;
+    }
+
+    .icon-btn:active {
+      transform: scale(0.92);
+    }
+
+    .icon-btn.active {
+      background: rgba(244, 63, 94, 0.25);
+      border-color: rgba(244, 63, 94, 0.5);
+      color: #fda4af;
+    }
+
+    /* Modal Input Teks Cadangan */
+    #text-modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(7, 10, 14, 0.78);
+      backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 20;
+      padding: 20px;
+    }
+
+    #text-modal.open {
+      display: flex;
+    }
+
+    .modal-box {
+      width: 100%;
+      max-width: 400px;
+      background: #131d26;
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 18px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .modal-box input {
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 12px;
+      border: 1px solid rgba(255,255,255,0.15);
+      background: #0b1117;
+      color: #f1f5f9;
+      font-size: 1rem;
+      outline: none;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+
+    .btn {
+      padding: 9px 16px;
+      border-radius: 10px;
+      border: none;
+      font-size: 0.92rem;
+      cursor: pointer;
+    }
+    .btn-cancel { background: rgba(255,255,255,0.08); color: #cbd5e1; }
+    .btn-send { background: #14b8a6; color: #06211e; font-weight: 600; }
+  </style>
+</head>
+<body>
+
+  <div id="controls">
+    <button id="mute-btn" class="icon-btn" title="Bisukan Suara" aria-label="Bisukan Suara">
+      <svg id="mute-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+        <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+        <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+      </svg>
+    </button>
+    <button id="keyboard-btn" class="icon-btn" title="Ketik Pesan" aria-label="Ketik Pesan">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="2" y="4" width="20" height="16" rx="2"></rect>
+        <line x1="6" y1="8" x2="6" y2="8"></line>
+        <line x1="10" y1="8" x2="10" y2="8"></line>
+        <line x1="14" y1="8" x2="14" y2="8"></line>
+        <line x1="18" y1="8" x2="18" y2="8"></line>
+        <line x1="8" y1="16" x2="16" y2="16"></line>
+      </svg>
+    </button>
+  </div>
+
+  <div id="stage">
+    <canvas id="spectrum"></canvas>
+
+    <div id="fox-wrapper">
+      <svg id="fox-svg" viewBox="0 0 220 200" width="100%" height="100%">
+        <!-- Telinga Kiri -->
+        <g class="ear-left">
+          <path d="M44 96 L32 22 L92 60 Z" fill="#f97316" />
+          <path d="M48 84 L40 36 L80 62 Z" fill="#fed7aa" />
+        </g>
+        <!-- Telinga Kanan -->
+        <g class="ear-right">
+          <path d="M176 96 L188 22 L128 60 Z" fill="#f97316" />
+          <path d="M172 84 L180 36 L140 62 Z" fill="#fed7aa" />
+        </g>
+        <!-- Kepala Utama -->
+        <path d="M36 96 C36 58, 72 48, 110 48 C148 48, 184 58, 184 96 C184 138, 146 168, 110 176 C74 168, 36 138, 36 96 Z" fill="#ea580c" />
+        <!-- Pipi Putih -->
+        <path d="M36 102 C56 102, 86 116, 110 132 C134 116, 164 102, 184 102 C184 138, 146 168, 110 176 C74 168, 36 138, 36 102 Z" fill="#fff7ed" />
+        <!-- Dahi Cerah -->
+        <path d="M62 84 C74 62, 94 56, 110 56 C126 56, 146 62, 158 84 C140 94, 122 104, 110 120 C98 104, 80 94, 62 84 Z" fill="#fb923c" />
+        <!-- Mata -->
+        <circle cx="80" cy="108" r="9" fill="#0f172a" />
+        <circle cx="77" cy="105" r="3" fill="#ffffff" />
+        <circle cx="140" cy="108" r="9" fill="#0f172a" />
+        <circle cx="137" cy="105" r="3" fill="#ffffff" />
+        <!-- Pipi Merona -->
+        <ellipse cx="64" cy="126" rx="10" ry="5.5" fill="#fda4af" opacity="0.55" />
+        <ellipse cx="156" cy="126" rx="10" ry="5.5" fill="#fda4af" opacity="0.55" />
+        <!-- Hidung -->
+        <path d="M100 130 C100 124, 120 124, 120 130 C120 136, 114 140, 110 140 C106 140, 100 136, 100 130 Z" fill="#0f172a" />
+        <!-- Mulut -->
+        <path id="fox-mouth" d="M101 146 Q110 153 119 146" fill="none" stroke="#0f172a" stroke-width="3.5" stroke-linecap="round" />
+      </svg>
+    </div>
+
+    <div id="status-area">
+      <div id="status-text">Tahan layar atau tekan Spasi untuk bicara</div>
+      <div id="subtitle"></div>
+    </div>
+  </div>
+
+  <!-- Modal Ketik Manual -->
+  <div id="text-modal">
+    <div class="modal-box">
+      <div style="font-size:0.95rem;color:#cbd5e1;">Ketik pesan untuk Foxy:</div>
+      <input id="text-input" type="text" placeholder="Contoh: Aku hari ini main sepeda" />
+      <div class="modal-actions">
+        <button id="cancel-modal" class="btn btn-cancel">Batal</button>
+        <button id="send-modal" class="btn btn-send">Kirim</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const stage = document.getElementById('stage');
+    const statusText = document.getElementById('status-text');
+    const subtitleEl = document.getElementById('subtitle');
+    const canvas = document.getElementById('spectrum');
+    const ctx = canvas.getContext('2d');
+    const muteBtn = document.getElementById('mute-btn');
+    const keyboardBtn = document.getElementById('keyboard-btn');
+    const textModal = document.getElementById('text-modal');
+    const textInput = document.getElementById('text-input');
+    const cancelModal = document.getElementById('cancel-modal');
+    const sendModal = document.getElementById('send-modal');
+
+    let state = 'idle'; // idle | listening | thinking | speaking
+    let isMuted = false;
+    let chatHistory = [];
+    let isHolding = false;
+    let finalTranscript = '';
+
+    // 1. Setup Canvas Spektrum
+    let width = 0, height = 0, cx = 0, cy = 0;
+    function resize() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      width = window.innerWidth;
+      height = window.innerHeight;
+      canvas.width = width * dpr;
+      canvas.height = height * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      cx = width / 2;
+      cy = height / 2;
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    let phase = 0;
+    let micLevel = 0;
+    let audioCtx = null, analyser = null, micStream = null, freqData = null;
+
+    async function startMicVisual() {
+      try {
+        if (!navigator.mediaDevices?.getUserMedia) return;
+        micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const src = audioCtx.createMediaStreamSource(micStream);
+        analyser = audioCtx.createAnalyser();
+        analyser.fftSize = 64;
+        src.connect(analyser);
+        freqData = new Uint8Array(analyser.frequencyBinCount);
+      } catch (e) {
+        // Fallback animasi simulasi jika izin ditolak
+      }
+    }
+
+    function stopMicVisual() {
+      if (micStream) {
+        micStream.getTracks().forEach(t => t.stop());
+        micStream = null;
+      }
+      if (audioCtx) {
+        audioCtx.close().catch(() => {});
+        audioCtx = null;
+      }
+      analyser = null;
+      micLevel = 0;
+    }
+
+    function drawSpectrum() {
+      ctx.clearRect(0, 0, width, height);
+      phase += state === 'thinking' ? 0.08 : state === 'speaking' ? 0.11 : 0.03;
+
+      if (state === 'listening' && analyser && freqData) {
+        analyser.getByteFrequencyData(freqData);
+        let sum = 0;
+        for (let i = 0; i < freqData.length; i++) sum += freqData[i];
+        micLevel = Math.min(1, (sum / freqData.length) / 90);
+      } else if (state === 'listening') {
+        micLevel = 0.28 + Math.abs(Math.sin(phase * 2.5)) * 0.35;
+      } else if (state === 'speaking') {
+        micLevel = 0.35 + Math.abs(Math.sin(phase * 2.1)) * 0.45;
+      } else {
+        micLevel *= 0.9;
+      }
+
+      const baseR = Math.min(width, height) * 0.22;
+      const colorMap = {
+        idle: '56, 189, 248',      // biru lembut
+        listening: '45, 212, 191', // toska cerah
+        thinking: '167, 139, 250', // ungu lembut
+        speaking: '251, 191, 36'   // oranye-emas hangat
+      };
+      const rgb = colorMap[state];
+
+      // Cahaya ambient belakang kepala rubah
+      const grad = ctx.createRadialGradient(cx, cy, baseR * 0.4, cx, cy, baseR * (1.8 + micLevel * 0.7));
+      grad.addColorStop(0, `rgba(${rgb}, ${0.26 + micLevel * 0.18})`);
+      grad.addColorStop(1, `rgba(${rgb}, 0)`);
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(cx, cy, baseR * (1.8 + micLevel * 0.7), 0, Math.PI * 2);
+      ctx.fill();
+
+      // Bar spektrum melingkar
+      const bars = 64;
+      for (let i = 0; i < bars; i++) {
+        const angle = (i / bars) * Math.PI * 2 + (state === 'thinking' ? phase : 0);
+        const wave = Math.sin(angle * 6 + phase * 2) * 0.5 + 0.5;
+        const barLen = state === 'idle'
+          ? 8 + wave * 12
+          : 14 + (wave * 24 + 26) * micLevel;
+
+        const r1 = baseR + 14;
+        const r2 = r1 + barLen;
+
+        const x1 = cx + Math.cos(angle) * r1;
+        const y1 = cy + Math.sin(angle) * r1;
+        const x2 = cx + Math.cos(angle) * r2;
+        const y2 = cy + Math.sin(angle) * r2;
+
+        ctx.strokeStyle = `rgba(${rgb}, ${state === 'idle' ? 0.35 : 0.78})`;
+        ctx.lineWidth = 3.5;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+      }
+
+      requestAnimationFrame(drawSpectrum);
+    }
+    drawSpectrum();
+
+    function setState(newState, statusMsg) {
+      state = newState;
+      stage.className = newState === 'idle' ? '' : newState;
+      if (statusMsg) statusText.textContent = statusMsg;
+    }
+
+    // 2. Pengenalan Suara (Speech Recognition)
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    let recognition = null;
+
+    if (SpeechRecognition) {
+      recognition = new SpeechRecognition();
+      recognition.lang = 'id-ID';
+      recognition.interimResults = true;
+      recognition.continuous = true;
+
+      recognition.onresult = (event) => {
+        let interim = '';
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const text = event.results[i][0].transcript;
+          if (event.results[i].isFinal) {
+            finalTranscript += text + ' ';
+          } else {
+            interim += text;
+          }
+        }
+        subtitleEl.textContent = (finalTranscript + interim).trim();
+      };
+
+      recognition.onerror = (event) => {
+        if (event.error !== 'no-speech' && event.error !== 'aborted') {
+          setState('idle', 'Coba tahan lagi untuk bicara ya');
+        }
+      };
+    }
+
+    // 3. Koneksi ke Backend Proxy Vercel (/api/chat)
+    async function askFoxy(userText) {
+      setState('thinking', 'Foxy sedang berpikir...');
+      subtitleEl.textContent = `"${userText}"`;
+
+      try {
+        const res = await fetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            message: userText,
+            history: chatHistory
+          })
+        });
+
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Gagal menghubungi server');
+
+        const reply = data.reply;
+
+        // Simpan riwayat obrolan
+        chatHistory.push({ role: 'user', parts: [{ text: userText }] });
+        chatHistory.push({ role: 'model', parts: [{ text: reply }] });
+        if (chatHistory.length > 12) chatHistory = chatHistory.slice(-12);
+
+        speakReply(reply);
+      } catch (err) {
+        console.error(err);
+        setState('idle', 'Koneksi terganggu, coba lagi ya');
+        subtitleEl.textContent = 'Ups, Foxy belum bisa menjawab. Pastikan server /api/chat sudah aktif di Vercel.';
+      }
+    }
+
+    // 4. Suara Jawaban (Web Speech TTS)
+    function speakReply(text) {
+      subtitleEl.textContent = text;
+
+      if (isMuted || !('speechSynthesis' in window)) {
+        setState('speaking', 'Foxy menjawab');
+        setTimeout(() => setState('idle', 'Tahan layar atau tekan Spasi untuk bicara'), Math.max(2500, text.length * 60));
+        return;
+      }
+
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = 'id-ID';
+      utter.rate = 0.96;
+      utter.pitch = 1.15;
+
+      utter.onstart = () => setState('speaking', 'Foxy berbicara...');
+      utter.onend = () => setState('idle', 'Tahan layar atau tekan Spasi untuk bicara');
+      utter.onerror = () => setState('idle', 'Tahan layar atau tekan Spasi untuk bicara');
+
+      window.speechSynthesis.speak(utter);
+    }
+
+    // 5. Kontrol Push-to-Talk (Tahan di mana saja)
+    function startListening() {
+      if (isHolding || textModal.classList.contains('open')) return;
+      isHolding = true;
+      window.speechSynthesis?.cancel();
+      finalTranscript = '';
+      subtitleEl.textContent = '';
+      setState('listening', 'Foxy mendengarkan... lepas jika selesai');
+      startMicVisual();
+
+      if (recognition) {
+        try { recognition.start(); } catch (e) {}
+      }
+    }
+
+    function stopListening() {
+      if (!isHolding) return;
+      isHolding = false;
+      stopMicVisual();
+
+      if (recognition) {
+        try { recognition.stop(); } catch (e) {}
+      }
+
+      setTimeout(() => {
+        const spoken = (finalTranscript || subtitleEl.textContent).trim();
+        if (spoken.length > 0) {
+          askFoxy(spoken);
+        } else {
+          setState('idle', 'Tahan layar atau tekan Spasi untuk bicara');
+        }
+      }, 280);
+    }
+
+    stage.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('#controls') || e.target.closest('#text-modal')) return;
+      startListening();
+    });
+    window.addEventListener('pointerup', stopListening);
+    window.addEventListener('pointercancel', stopListening);
+
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Space' && !e.repeat && !textModal.classList.contains('open')) {
+        e.preventDefault();
+        startListening();
+      }
+    });
+    window.addEventListener('keyup', (e) => {
+      if (e.code === 'Space' && !textModal.classList.contains('open')) {
+        e.preventDefault();
+        stopListening();
+      }
+    });
+
+    // 6. Tombol Mute & Keyboard Cadangan
+    muteBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      isMuted = !isMuted;
+      muteBtn.classList.toggle('active', isMuted);
+      if (isMuted) window.speechSynthesis?.cancel();
+    });
+
+    keyboardBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      textModal.classList.add('open');
+      textInput.value = '';
+      setTimeout(() => textInput.focus(), 50);
+    });
+
+    cancelModal.addEventListener('click', () => textModal.classList.remove('open'));
+    sendModal.addEventListener('click', () => {
+      const txt = textInput.value.trim();
+      textModal.classList.remove('open');
+      if (txt) askFoxy(txt);
+    });
+    textInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') sendModal.click();
+    });
+  </script>
+</body>
+</html>
